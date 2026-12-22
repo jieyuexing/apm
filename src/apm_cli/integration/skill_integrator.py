@@ -37,6 +37,7 @@ from apm_cli.integration.skill_discovery import (
     walks_bundle,
     walks_package,
 )
+from apm_cli.integration.skill_locale import localize_skill
 from apm_cli.integration.skill_package_routing import get_effective_type
 from apm_cli.integration.skill_package_routing import (
     should_compile_instructions as _should_compile_instructions,
@@ -561,7 +562,12 @@ class SkillIntegrator(BaseIntegrator):
         if not unchanged:
             if self.link_resolver is None:
                 self._skill_can_complete = False
-            self._resolve_markdown_links_in_skill_bundle(source, destination, copied)
+            localized = localize_skill(
+                source, destination, copied, self.resolve_links, diagnostics, owner or ""
+            )
+            self._resolve_markdown_links_in_skill_bundle(
+                source, destination, [path for path in copied if path not in localized]
+            )
         written_hashes = {entry(path): compute_file_hash(path) for path in copied}
         if any(before.get(key) != digest for key, digest in written_hashes.items()):
             self._skill_changed_dirs.add(destination)

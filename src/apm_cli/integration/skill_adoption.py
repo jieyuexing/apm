@@ -74,6 +74,11 @@ def render_skill_markdown(
 def _expected_bytes(
     resolve_links: ResolveLinks, source_file: Path, target_file: Path, source_root: Path
 ) -> bytes:
+    from apm_cli.integration.skill_locale import translated_member
+
+    translated = translated_member(resolve_links, source_file, target_file, source_root)
+    if translated is not None:
+        return normalize_crlf_to_lf(translated).encode("utf-8")
     if target_file.suffix == ".md":
         rendered, count = render_skill_markdown(
             resolve_links, source_file, target_file, source_root

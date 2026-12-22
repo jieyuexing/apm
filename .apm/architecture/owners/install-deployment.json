@@ -304,6 +304,7 @@
       "selectors": [
         "src/apm_cli/install/deployment_plan.py",
         "src/apm_cli/integration/skill_adoption.py",
+        "src/apm_cli/integration/skill_locale.py",
         "src/apm_cli/integration/skill_preflight.py"
       ],
       "guards": [
