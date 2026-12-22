@@ -109,7 +109,17 @@ def test_the_adoption_check_expects_what_the_deployer_writes(project: Path, chan
         assert _expected_bytes(_identity, source / name, target, source) == text.encode()
 
 
-@pytest.mark.parametrize("text", ["{", "{}", "[]", '{"files": null}', '{"files": {"SKILL.md": 1}}'])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{",
+        "{}",
+        "[]",
+        '{"files": null}',
+        '{"files": [["SKILL.md", ""]]}',
+        '{"files": {"SKILL.md": 1}}',
+    ],
+)
 def test_a_broken_record_is_named(project: Path, text: str) -> None:
     (project / "i18n/zh-CN/demo.json").write_text(text)
     with pytest.raises(ValueError, match=r"demo\.json"):
@@ -123,6 +133,10 @@ def test_symlinked_translations_are_refused(project: Path, link: str) -> None:
     path.symlink_to(moved, target_is_directory=moved.is_dir())
     with pytest.raises(ValueError, match="symlink"):
         _deploy(project)
+    if link == "demo.json":  # a dangling link is refused too, not read as "no translation"
+        moved.unlink()
+        with pytest.raises(ValueError, match="symlink"):
+            _deploy(project)
 
 
 def test_the_locale_is_one_folder_name(project: Path) -> None:
@@ -139,12 +153,21 @@ def test_an_original_copy_of_a_translated_skill_is_not_up_to_date(project: Path)
     assert is_skill_dir_identical_to_source(source, deployed)
 
 
-def test_the_preflight_recognizes_a_deployed_translation(project: Path) -> None:
-    integrator = MagicMock(resolve_links=_identity)
-    source, target = project / "source/SKILL.md", project / "deployed/demo/SKILL.md"
-    assert not _matches_deployed_file(integrator, source, target, source.parent)
+def test_an_unmanaged_copy_of_a_translated_skill_is_never_adopted(project: Path) -> None:
+    integrator = MagicMock(resolve_links=_identity, link_resolver=None)
+    source, deployed = project / "source", project / "deployed/demo"
+
+    def adoptable() -> list[bool]:
+        return [
+            _matches_deployed_file(integrator, source / name, deployed / name, source)
+            for name in ORIGINAL
+        ]
+
+    assert adoptable() == [False] * 3
     _deploy(project)
-    assert _matches_deployed_file(integrator, source, target, source.parent)
+    assert adoptable() == [False] * 3
+    (project / "i18n/zh-CN/demo.json").unlink()
+    assert adoptable() == [False, False, True]
 
 
 def test_recorded_shortcuts_are_off_only_when_opted_in(

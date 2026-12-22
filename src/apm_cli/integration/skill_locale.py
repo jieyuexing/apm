@@ -80,11 +80,11 @@ def _record(destination: Path) -> Path | None:
     """The translation record of the skill deployed at *destination*, if it has one."""
     directory = _locale_root()
     record = directory / f"{destination.name}.json" if directory is not None else None
-    if record is None or not record.is_file():
+    if record is None:
         return None
     if record.is_symlink():
         raise ValueError(f"{record}: a translation record cannot be a symlink.")
-    return record
+    return record if record.is_file() else None
 
 
 def has_translation(destination: Path) -> bool:
@@ -98,9 +98,11 @@ def _translations(record: Path, source: Path) -> tuple[dict[str, str], list[str]
 
     try:
         text = record.read_text(encoding="utf-8")  # sealed-source-exempt: project translation
-        files = dict(json.loads(text)["files"])
+        files = json.loads(text)["files"]
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"{record}: expected a JSON object with a 'files' mapping.") from exc
+    if not isinstance(files, dict):
+        raise ValueError(f"{record}: expected a JSON object with a 'files' mapping.")
     if not all(isinstance(digest, str) for digest in files.values()):
         raise ValueError(f"{record}: every file needs the SHA-256 of its original.")
     texts: dict[str, str] = {}

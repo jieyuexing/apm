@@ -359,15 +359,11 @@ def _matches_deployed_file(
     A sealed image member is compared in its verified bytes (#5838).
     """
 
-    from apm_cli.integration.skill_locale import TRANSLATABLE_SUFFIXES, translated_member
+    from apm_cli.integration.skill_locale import has_translation
     from apm_cli.utils.sealed_probe import verified_bytes
 
-    if source.suffix in TRANSLATABLE_SUFFIXES:
-        translated = translated_member(integrator.resolve_links, source, target, source_root)
-        if translated is not None:
-            return BaseIntegrator.is_content_identical_to_text(
-                target, translated, lf_normalized_deploy=True
-            )
+    if has_translation(target.parents[len(source.relative_to(source_root).parts) - 1]):
+        return False  # the writer never adopts a translated copy, so refuse it up front
     verified = verified_bytes(source)  # a sealed member's verified bytes, else None
     if source.suffix == ".md":
         content = (
