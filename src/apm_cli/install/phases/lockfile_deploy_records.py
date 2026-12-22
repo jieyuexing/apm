@@ -58,9 +58,12 @@ def stage_package_records(ctx: InstallContext, lockfile: LockFile) -> None:
         stage_record,
         staged_file,
     )
+    from apm_cli.integration.skill_locale import opted_in
     from apm_cli.policy.outcome_routing import effective_policy_fingerprint
     from apm_cli.version import get_version
 
+    if opted_in():  # another project replaying the record must not get this one's translation
+        return
     plain_mode = plain_file_mode()
     fetch = getattr(ctx, "policy_fetch", None)
     policy = effective_policy_fingerprint(

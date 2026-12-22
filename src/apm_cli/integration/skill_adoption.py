@@ -37,8 +37,13 @@ WalkSource = Callable[[Path], Iterator[tuple[str, list[str], list[str]]]]
 
 
 def is_skill_dir_identical_to_source(dir_a: Path, dir_b: Path) -> bool:
-    """Check if two directory trees have identical raw file contents."""
-    return dircmp_equal(filecmp.dircmp(str(dir_a), str(dir_b)))
+    """Check if two directory trees have identical raw file contents.
+
+    Never for a skill the project translates: its copy is not the raw source.
+    """
+    from apm_cli.integration.skill_locale import has_translation
+
+    return not has_translation(dir_b) and dircmp_equal(filecmp.dircmp(str(dir_a), str(dir_b)))
 
 
 def dircmp_equal(dcmp) -> bool:

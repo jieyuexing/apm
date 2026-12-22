@@ -2,13 +2,17 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
-from apm_cli.integration.skill_adoption import _expected_bytes
-from apm_cli.integration.skill_locale import localize_skill
+from apm_cli.core.invocation_memo import invocation_scope
+from apm_cli.core.scope import InstallScope, get_source_root
+from apm_cli.integration.skill_adoption import _expected_bytes, is_skill_dir_identical_to_source
+from apm_cli.integration.skill_locale import disable_replays, localize_skill
+from apm_cli.integration.skill_preflight import _matches_deployed_file
 
 ORIGINAL = {"SKILL.md": "original\n", "guide.md": "guide\n", "run.sh": "echo hi\n"}
 
@@ -64,7 +68,9 @@ def test_without_opt_in_nothing_changes(project: Path) -> None:
     assert _deploy(project) == ORIGINAL
 
 
-@pytest.mark.parametrize("name", ["run.sh", "../SKILL.md", "/SKILL.md"])
+@pytest.mark.parametrize(
+    "name", ["run.sh", "../SKILL.md", "/SKILL.md", "./SKILL.md", "a\\SKILL.md"]
+)
 def test_only_text_inside_the_skill_can_be_translated(project: Path, name: str) -> None:
     (project / "i18n/zh-CN/demo.json").write_text(json.dumps({"files": {name: ""}}))
     with pytest.raises(ValueError, match="not a translatable skill file"):
@@ -101,3 +107,61 @@ def test_the_adoption_check_expects_what_the_deployer_writes(project: Path, chan
     for name, text in deployed.items():
         target = project / "deployed/demo" / name
         assert _expected_bytes(_identity, source / name, target, source) == text.encode()
+
+
+@pytest.mark.parametrize("text", ["{", "{}", "[]", '{"files": null}', '{"files": {"SKILL.md": 1}}'])
+def test_a_broken_record_is_named(project: Path, text: str) -> None:
+    (project / "i18n/zh-CN/demo.json").write_text(text)
+    with pytest.raises(ValueError, match=r"demo\.json"):
+        _deploy(project)
+
+
+@pytest.mark.parametrize("link", ["demo.json", "demo", "demo/SKILL.md"])
+def test_symlinked_translations_are_refused(project: Path, link: str) -> None:
+    path = project / "i18n/zh-CN" / link
+    moved = path.rename(project / "elsewhere")
+    path.symlink_to(moved, target_is_directory=moved.is_dir())
+    with pytest.raises(ValueError, match="symlink"):
+        _deploy(project)
+
+
+def test_the_locale_is_one_folder_name(project: Path) -> None:
+    manifest = project / "apm.yml"
+    manifest.write_text(manifest.read_text().replace("zh-CN", "../escape"))
+    with pytest.raises(ValueError, match="single folder name"):
+        _deploy(project)
+
+
+def test_an_original_copy_of_a_translated_skill_is_not_up_to_date(project: Path) -> None:
+    source, deployed = project / "source", project / "deployed/demo"
+    assert not is_skill_dir_identical_to_source(source, deployed)
+    (project / "i18n/zh-CN/demo.json").unlink()
+    assert is_skill_dir_identical_to_source(source, deployed)
+
+
+def test_the_preflight_recognizes_a_deployed_translation(project: Path) -> None:
+    integrator = MagicMock(resolve_links=_identity)
+    source, target = project / "source/SKILL.md", project / "deployed/demo/SKILL.md"
+    assert not _matches_deployed_file(integrator, source, target, source.parent)
+    _deploy(project)
+    assert _matches_deployed_file(integrator, source, target, source.parent)
+
+
+def test_recorded_shortcuts_are_off_only_when_opted_in(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    switches = ("APM_INSTALL_FAST_PATH", "APM_AUDIT_RECORDS")
+    for name in switches:
+        monkeypatch.setenv(name, "trace")
+    (project / "apm.yml").rename(project / "kept.yml")
+    disable_replays()
+    assert [os.environ[name] for name in switches] == ["trace", "trace"]
+    (project / "kept.yml").rename(project / "apm.yml")
+    disable_replays()
+    assert [os.environ[name] for name in switches] == ["0", "0"]
+
+
+def test_a_user_scope_install_ignores_the_project_translation(project: Path) -> None:
+    with invocation_scope():
+        get_source_root(InstallScope.USER)
+        assert _deploy(project) == ORIGINAL

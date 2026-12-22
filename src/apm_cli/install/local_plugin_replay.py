@@ -42,10 +42,12 @@ class PluginReplay:
 def replay_allowed(ctx: Any) -> bool:
     """Whether this run may replay at all (P4: no policy in effect)."""
     from apm_cli.core.invocation_memo import invocation_active
+    from apm_cli.integration.skill_locale import opted_in
 
     fetch = getattr(ctx, "policy_fetch", None)
     return bool(
         invocation_active()
+        and not opted_in()
         and ctx.targets
         and ctx.existing_lockfile is not None
         and getattr(ctx, "sealed_local_plugins", None)

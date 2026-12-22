@@ -31,7 +31,9 @@ def main() -> None:
         return
 
     from apm_cli.install import local_repass_record, verdict_record
+    from apm_cli.integration.skill_locale import disable_replays
 
+    disable_replays()
     argv = sys.argv[1:]
     if verdict_record.replay(argv) or local_repass_record.replay(argv):
         return
